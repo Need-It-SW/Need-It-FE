@@ -200,11 +200,14 @@ async function loadRooms() {
   return rooms;
 }
 
-async function open(offerId) {
+async function open(id, type = 'offer') {
   try {
     connect();
     const list = await loadRooms();
-    const room = list.find(item => String(item.offerId) === String(offerId)) || list.find(item => String(item.chatRoomId) === String(offerId));
+
+    const room = type === 'room'
+      ? list.find(item => String(item.chatRoomId) === String(id))
+      : list.find(item => String(item.offerId) === String(id));
     if (!room) { alert('이 제안의 채팅방을 찾지 못했어요. 제안이 수락되었는지 확인해 주세요.'); return; }
     activeConversationRooms = list.filter(item => opponentId(item) != null && String(opponentId(item)) === String(opponentId(room)));
     if (!activeConversationRooms.length) activeConversationRooms = [room];
@@ -303,7 +306,7 @@ async function showList() {
       : '<div class="user-empty">아직 채팅방이 없어요. 제안을 수락하면 여기서 대화할 수 있어요.</div>';
     profileCache.clear();
     fillAvatars(target, Array.from(groups.values()).map(entries => entries[0].room));
-    target.querySelectorAll('[data-chat-group]').forEach(button => button.onclick = () => open(button.dataset.chatGroup));
+    target.querySelectorAll('[data-chat-group]').forEach(button => button.onclick = () => open(button.dataset.chatGroup, 'room'));
     subscribeListRooms();
     return true;
   } catch (error) { report(error); return false; }
@@ -320,7 +323,7 @@ async function openByMember(memberId, nickname) {
   const candidates = matching.length ? matching : fallback;
   if (!candidates.length) return false;
   const preferred = candidates.find(room => room.canSendMessage) || candidates[0];
-  return await open(preferred.chatRoomId);
+  return await open(preferred.chatRoomId, 'room');
 }
 
 document.addEventListener('visibilitychange', () => {
