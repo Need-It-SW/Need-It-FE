@@ -2950,10 +2950,10 @@ window.needitAdDebug=()=>{
 /* Marketplace-style hero: one edge-to-edge panoramic image, no blur/letterboxing. */
 #mainAdSlot.ad-slot{max-width:1080px;padding:0 28px;margin:24px auto 30px}
 @media(max-width:560px){#mainAdSlot.ad-slot{padding-left:19px!important;padding-right:19px!important}}
-#mainAdSlot .hero-ad-frame{aspect-ratio:4/1;min-height:180px;max-height:none;border:0;border-radius:18px;background:#f3f5f4;overflow:hidden}
+#mainAdSlot .hero-ad-frame{aspect-ratio:3/1;min-height:0;max-height:none;border:0;border-radius:18px;background:#f3f5f4;overflow:hidden}
 #mainAdSlot .hero-ad-creative,#mainAdSlot .needit-ad-art{display:block;width:100%;height:100%;overflow:hidden}
 #mainAdSlot .needit-ad-art-blur,#mainAdSlot .needit-ad-art-shade{display:none!important}
-#mainAdSlot .needit-ad-art img.needit-ad-art-original{display:block!important;width:100%!important;height:100%!important;object-fit:cover!important;object-position:center!important;background:transparent!important}
+#mainAdSlot .needit-ad-art img.needit-ad-art-original{display:block!important;width:100%!important;height:100%!important;object-fit:contain!important;object-position:center!important;background:transparent!important}
 #mainAdSlot .hero-ad-prev,#mainAdSlot .hero-ad-next{width:44px;height:44px;background:#203b36a6;color:white;box-shadow:none;font-size:28px;z-index:5}
 #mainAdSlot .hero-ad-prev:hover,#mainAdSlot .hero-ad-next:hover{background:#203b36d9}
 #mainAdSlot .needit-ad-dots{display:none!important}
@@ -2961,7 +2961,17 @@ window.needitAdDebug=()=>{
 /* Compact placements keep their creative fully legible, without fake blurry edges. */
 #searchAdSlot .needit-ad-art-blur,#feedAdSlot .needit-ad-art-blur,#detailAdSlot .needit-ad-art-blur,
 #searchAdSlot .needit-ad-art-shade,#feedAdSlot .needit-ad-art-shade,#detailAdSlot .needit-ad-art-shade{display:none!important}
-@media(max-width:640px){#mainAdSlot.ad-slot{margin:16px auto 22px}#mainAdSlot .hero-ad-frame{aspect-ratio:2.5/1;min-height:145px;border-radius:13px}#mainAdSlot .hero-ad-prev,#mainAdSlot .hero-ad-next{width:32px;height:32px;font-size:23px}}
+@media(max-width:640px){#mainAdSlot.ad-slot{margin:16px auto 22px}#mainAdSlot .hero-ad-frame{aspect-ratio:3/1;min-height:0;border-radius:13px}#mainAdSlot .hero-ad-prev,#mainAdSlot .hero-ad-next{width:32px;height:32px;font-size:23px}}
+/* Match all server creative frames to the 3:1 artwork. */
+#mainAdSlot .hero-ad-frame[data-server-ad]{height:auto;min-height:0;max-height:none;aspect-ratio:3/1}
+#mainAdSlot .hero-ad-frame[data-server-ad] .hero-ad-creative{position:absolute;inset:0}
+#mainAdSlot .hero-ad-label{z-index:5}
+.ad-compact-polished[data-server-ad] .ad-compact-media{height:auto;min-height:0;aspect-ratio:3/1;position:relative;align-self:center;background:transparent}
+.ad-compact-polished[data-server-ad] .ad-compact-media>.needit-ad-art{position:absolute;inset:0;background:transparent}
+.ad-compact-polished[data-server-ad] .needit-ad-art-blur,.ad-compact-polished[data-server-ad] .needit-ad-art-shade{display:none!important}
+.ad-compact-polished[data-server-ad] .ad-compact-media img.needit-ad-art-original{object-fit:contain!important}
+#mainAdSlot .hero-ad-prev,#mainAdSlot .hero-ad-next{width:32px;height:32px;font-size:22px}
+@media(max-width:640px){#mainAdSlot .hero-ad-prev,#mainAdSlot .hero-ad-next{width:24px;height:24px;font-size:18px}#mainAdSlot .hero-ad-prev{left:5px}#mainAdSlot .hero-ad-next{right:5px}#mainAdSlot .hero-ad-counter{bottom:4px;right:6px;font-size:10px;padding:2px 6px}}
 </style>
 <script src="/ads-server-live.js"></script>
 <link rel="stylesheet" href="/admin-dashboard.css"><script src="/admin-ad-statistics-live.js"></script>
