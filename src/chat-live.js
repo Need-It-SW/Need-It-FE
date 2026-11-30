@@ -166,7 +166,7 @@ function subscribe(id) {
   });
 }
 
-async function refreshMessages(id) {
+async function refreshMessages(id, forceBottom = false) {
   const selectedRooms = activeConversationRooms.length ? activeConversationRooms : [{chatRoomId:id}];
   const collections = await Promise.all(selectedRooms.map(async room => {
     try { const messages = await api(`/chats/${room.chatRoomId}/messages`); return Array.isArray(messages) ? messages : []; }
@@ -176,6 +176,13 @@ async function refreshMessages(id) {
   if (activeRoom !== id) return;
   const element = document.getElementById('chatHistory');
   if (!element) return;
+  const previousScrollTop = element.scrollTop;
+
+const isNearBottom =
+  element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+
+const shouldScrollBottom =
+  forceBottom || isNearBottom || !element.children.length;
   const me = JSON.parse(sessionStorage.getItem('needit_member_session_v2') || 'null');
   const myId = me?.memberId;
   element.innerHTML = (Array.isArray(messages) ? messages : []).map(message => {
@@ -187,7 +194,29 @@ async function refreshMessages(id) {
     const time = message.createdAt ? new Date(message.createdAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '';
     return `<div class="need-talk-line ${mine ? 'mine' : ''} ${photo ? 'photo' : ''}"><div class="need-talk-bubble">${content}</div><small>${escapeHTML(time)}${mine ? ' · ' + (message.readAt ? '읽음' : '안 읽음') : ''}</small></div>`;
   }).join('') || '<div class="need-talk-empty">아직 메시지가 없어요.<br>인사를 건네 대화를 시작해 보세요.</div>';
+  const scrollToBottom = () => {
+  if (activeRoom !== id || !element.isConnected) return;
   element.scrollTop = element.scrollHeight;
+};
+
+if (shouldScrollBottom) {
+  scrollToBottom();
+
+  requestAnimationFrame(() => {
+    scrollToBottom();
+  });
+
+  element.querySelectorAll('img').forEach(img => {
+    if (!img.complete) {
+      img.addEventListener('load', () => {
+        if (activeRoom !== id || !element.contains(img)) return;
+        scrollToBottom();
+      }, { once: true });
+    }
+  });
+} else {
+  element.scrollTop = previousScrollTop;
+}
 }
 
 async function loadRooms() {
@@ -263,7 +292,7 @@ async function open(id, type = 'offer') {
       const image = event.target.closest('.need-talk-photo');
       if (image) window.open(image.src, '_blank', 'noopener,noreferrer');
     };
-    await refreshMessages(room.chatRoomId);
+    await refreshMessages(room.chatRoomId, true);
     subscribe(room.chatRoomId);
     // 포커스는 모달이 열리기 전에 닫기 버튼으로 이동할 수 있으므로 다음 틱에 확인.
     setTimeout(() => { if (isChatVisible(room.chatRoomId)) Promise.all(activeConversationRooms.map(r => api(`/chats/${r.chatRoomId}/read`, {method:'PATCH'}).catch(console.warn))).then(() => loadRooms()); }, 0);
