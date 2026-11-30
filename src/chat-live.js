@@ -102,7 +102,7 @@ function connect() {
   if (!usableToken() || client?.active) return;
   connectedToken=token();
   client = authenticatedClient({
-    brokerURL: `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}:8080/ws`,
+    brokerURL: import.meta.env.VITE_WS_URL || 'ws://127.0.0.1:8080/ws',
     connectHeaders: { Authorization: `Bearer ${token()}` },
     reconnectDelay: 4000,
     debug: () => {},

@@ -30,8 +30,7 @@ function sync() {
 
   activeToken = token;
 
-  const wsUrl =
-    `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname}:8080/ws`;
+  const wsUrl = import.meta.env.VITE_WS_URL || 'ws://127.0.0.1:8080/ws';
 
   const next = authenticatedClient({
     brokerURL: wsUrl,
