@@ -892,12 +892,20 @@ body.request-mode:has(#requestWorkspace.hidden) #legacy-app > #top {
   max-height: none;
   overflow: hidden;
 }
+#overlay:has(.need-talk) #dialogBody {
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+}
+#overlay:has(.need-talk) .need-talk-line { flex:0 0 auto; }
 #overlay:has(.need-talk) .need-talk-messages {
   flex: 1 1 0;
   min-height: 0;
   max-height: none;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-behavior:auto;
+  overflow-anchor:none;
 }
 #overlay:has(.need-talk) .need-talk-top,
 #overlay:has(.need-talk) .need-talk-compose,

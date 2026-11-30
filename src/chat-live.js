@@ -13,6 +13,21 @@ let refreshTimer = null;
 let roomLoadGeneration = 0;
 let activeConversationRooms = [];
 let conversationSubscriptions = [];
+let messageGeneration = 0;
+let openGeneration = 0;
+let forceNextBottom = false;
+
+// API timestamps without an offset are interpreted as UTC.
+function chatDate(value) {
+  if (!value) return new Date(NaN);
+  const raw = String(value).trim();
+  return new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : raw.replace(' ', 'T') + 'Z');
+}
+const chatStamp = value => chatDate(value).getTime() || 0;
+function formatChatTime(value) {
+  const date = chatDate(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('ko-KR', {timeZone:'Asia/Seoul', hour:'2-digit', minute:'2-digit'});
+}
 
 const token = () => sessionStorage.getItem('needit_access_token');
 const escapeHTML = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -153,70 +168,57 @@ function subscribe(id) {
     }),
     client.subscribe(`/topic/chats/${roomId}/read`, () => { if (activeRoom === id) refreshMessages(id); scheduleRoomRefresh(); })
   ]);
-  return;
-  roomSubscription = client.subscribe(`/topic/chats/${id}`, async () => {
-    if (activeRoom !== id) return;
-    await refreshMessages(id);
-    await sendRead(id);
-    scheduleRoomRefresh();
-  });
-  readSubscription = client.subscribe(`/topic/chats/${id}/read`, () => {
-    if (activeRoom === id) refreshMessages(id);
-    scheduleRoomRefresh();
-  });
+
 }
 
 async function refreshMessages(id, forceBottom = false) {
-  const selectedRooms = activeConversationRooms.length ? activeConversationRooms : [{chatRoomId:id}];
-  const collections = await Promise.all(selectedRooms.map(async room => {
-    try { const messages = await api(`/chats/${room.chatRoomId}/messages`); return Array.isArray(messages) ? messages : []; }
-    catch (error) { console.warn('[이전 대화 조회]', room.chatRoomId, error); return []; }
-  }));
-  const messages = collections.flat().sort((a,b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
-  if (activeRoom !== id) return;
+  const generation = ++messageGeneration;
   const element = document.getElementById('chatHistory');
-  if (!element) return;
-  const previousScrollTop = element.scrollTop;
-
-const isNearBottom =
-  element.scrollHeight - element.scrollTop - element.clientHeight < 80;
-
-const shouldScrollBottom =
-  forceBottom || isNearBottom || !element.children.length;
-  const me = JSON.parse(sessionStorage.getItem('needit_member_session_v2') || 'null');
-  const myId = me?.memberId;
-  element.innerHTML = (Array.isArray(messages) ? messages : []).map(message => {
+  if (!element || activeRoom !== id) return;
+  if (forceBottom) forceNextBottom = true;
+  const selectedRooms = activeConversationRooms.length ? activeConversationRooms : [{chatRoomId:id}];
+  let collections;
+  try {
+    collections = await Promise.all(selectedRooms.map(room => api(`/chats/${room.chatRoomId}/messages`)));
+  } catch (error) { console.warn('[채팅 메시지 조회]', error); return; }
+  if (generation !== messageGeneration || activeRoom !== id || !element.isConnected) return;
+  const messages = collections.flatMap(items => Array.isArray(items) ? items : []).sort((a,b) => chatStamp(a.createdAt) - chatStamp(b.createdAt));
+  const myId = JSON.parse(sessionStorage.getItem('needit_member_session_v2') || 'null')?.memberId;
+  const previousTop = element.scrollTop;
+  const shouldBottom = forceNextBottom || !element.children.length || element.scrollHeight - previousTop - element.clientHeight < 80;
+  forceNextBottom = false;
+  const markup = messages.map(message => {
     const mine = String(message.senderId) === String(myId);
     const photo = String(message.messageType).toUpperCase() === 'IMAGE';
-    const content = photo
-      ? `<img class="need-talk-photo" src="${escapeHTML(message.content)}" alt="채팅 사진">`
-      : escapeHTML(message.content);
-    const time = message.createdAt ? new Date(message.createdAt).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : '';
-    return `<div class="need-talk-line ${mine ? 'mine' : ''} ${photo ? 'photo' : ''}"><div class="need-talk-bubble">${content}</div><small>${escapeHTML(time)}${mine ? ' · ' + (message.readAt ? '읽음' : '안 읽음') : ''}</small></div>`;
+    const content = photo ? `<img class="need-talk-photo" src="${escapeHTML(message.content)}" alt="채팅 사진">` : escapeHTML(message.content);
+    return `<div class="need-talk-line ${mine ? 'mine' : ''} ${photo ? 'photo' : ''}"><div class="need-talk-bubble">${content}</div><small>${escapeHTML(formatChatTime(message.createdAt))}${mine ? ' · ' + (message.readAt ? '읽음' : '안 읽음') : ''}</small></div>`;
   }).join('') || '<div class="need-talk-empty">아직 메시지가 없어요.<br>인사를 건네 대화를 시작해 보세요.</div>';
-  const scrollToBottom = () => {
-  if (activeRoom !== id || !element.isConnected) return;
-  element.scrollTop = element.scrollHeight;
-};
-
-if (shouldScrollBottom) {
-  scrollToBottom();
-
-  requestAnimationFrame(() => {
-    scrollToBottom();
-  });
-
+  // Read receipts update only labels, preserving loaded images and scroll position.
+  const template = document.createElement('template');
+  template.innerHTML = markup;
+  const next = Array.from(template.content.children);
+  const old = Array.from(element.children);
+  const sameContent = old.length === next.length && old.every((node,i) => node.className === next[i].className && node.querySelector('.need-talk-bubble')?.innerHTML === next[i].querySelector('.need-talk-bubble')?.innerHTML);
+  if (sameContent) {
+    old.forEach((node,i) => { const label = node.querySelector('small'); if (label) label.textContent = next[i].querySelector('small')?.textContent || ''; });
+  } else {
+    // Reuse unchanged message nodes, including images, instead of reloading them.
+    next.forEach((node,i) => {
+      const prior = old[i];
+      if (prior && prior.className === node.className && prior.querySelector('.need-talk-bubble')?.innerHTML === node.querySelector('.need-talk-bubble')?.innerHTML) {
+        const label = prior.querySelector('small'); if (label) label.textContent = node.querySelector('small')?.textContent || '';
+      } else if (prior) prior.replaceWith(node); else element.append(node);
+    });
+    old.slice(next.length).forEach(node => node.remove());
+  }
+  if (!shouldBottom) { element.scrollTop = previousTop; return; }
+  const bottom = () => { if (activeRoom === id && element.isConnected) element.scrollTop = element.scrollHeight; };
+  bottom();
+  requestAnimationFrame(bottom);
   element.querySelectorAll('img').forEach(img => {
-    if (!img.complete) {
-      img.addEventListener('load', () => {
-        if (activeRoom !== id || !element.contains(img)) return;
-        scrollToBottom();
-      }, { once: true });
-    }
+    if (!img.complete) img.addEventListener('load', () => { if (element.contains(img) && element.dataset.followBottom !== 'false') bottom(); }, {once:true});
   });
-} else {
-  element.scrollTop = previousScrollTop;
-}
+  element.dataset.followBottom = 'true';
 }
 
 async function loadRooms() {
@@ -230,9 +232,11 @@ async function loadRooms() {
 }
 
 async function open(id, type = 'offer') {
+  const opening = ++openGeneration;
   try {
     connect();
     const list = await loadRooms();
+    if (opening !== openGeneration) return false;
 
     const room = type === 'room'
       ? list.find(item => String(item.chatRoomId) === String(id))
@@ -242,12 +246,16 @@ async function open(id, type = 'offer') {
     if (!activeConversationRooms.length) activeConversationRooms = [room];
     const sendRoom = activeConversationRooms.find(item => item.canSendMessage);
     activeRoom = room.chatRoomId;
+    forceNextBottom = true;
+    ++messageGeneration;
     clearListSubscriptions();
     const modal = window.NEEDIT_CHAT_SHOW_MODAL;
     if (typeof modal !== 'function') throw Error('채팅 UI를 열 수 없습니다.');
     modal('채팅', `<div class="need-talk"><div class="need-talk-top">${avatarMarkup(room, 'need-talk-avatar')}<div class="need-talk-name-row"><strong>${escapeHTML(room.opponentNickname || '이웃')}</strong><span class="need-talk-state">이웃과의 대화</span></div></div><div class="need-talk-messages" id="chatHistory"></div><div id="chatDraftPreview" class="need-chat-draft" hidden></div><form id="chatForm" class="need-talk-compose"><button type="button" class="need-photo-add" id="chatPhotoButton" aria-label="사진 보내기">＋</button><input type="file" id="chatPhotoInput" accept="image/*" hidden><textarea id="chatInput" rows="1" maxlength="2000" placeholder="메시지를 입력하세요" aria-label="채팅 메시지"></textarea><button class="primary" type="submit">전송</button></form><div class="need-talk-footer"><button class="outline" type="button" id="chatListBack">← 채팅 목록</button></div></div>`);
     if (opponentId(room) != null) profileCache.delete(String(opponentId(room)));
-    await fillAvatars(document, [room]);
+    void fillAvatars(document, [room]);
+    const history = document.getElementById('chatHistory');
+    history.addEventListener('scroll', () => { history.dataset.followBottom = String(history.scrollHeight - history.scrollTop - history.clientHeight < 80); }, {passive:true});
     document.querySelector('.need-talk-avatar')?.addEventListener('click', () => { if (typeof window.openNeighborProfile === 'function') window.openNeighborProfile(room.opponentNickname, null, opponentId(room)); });
     document.getElementById('chatListBack').onclick = () => {
       activeRoom = null;
@@ -268,7 +276,7 @@ async function open(id, type = 'offer') {
       const form = new FormData();
       form.append('file', file);
       if (!sendRoom) { alert('현재 대화할 수 있는 거래가 없어요.'); return; }
-      try { await api(`/chats/${sendRoom.chatRoomId}/images`, { method: 'POST', body: form }); await refreshMessages(room.chatRoomId); }
+      try { await api(`/chats/${sendRoom.chatRoomId}/images`, { method: 'POST', body: form }); await refreshMessages(room.chatRoomId, true); }
       catch (error) { report(error); }
       finally { event.target.value = ''; }
     };
@@ -285,6 +293,7 @@ async function open(id, type = 'offer') {
       if (!content) return;
       if (!sendRoom) { alert('현재 대화할 수 있는 거래가 없어요.'); return; }
       if (!client?.connected) { alert('채팅 서버에 연결 중이에요. 잠시 후 다시 시도해 주세요.'); return; }
+      forceNextBottom = true;
       client.publish({ destination: `/app/chats/${sendRoom.chatRoomId}/send`, body: JSON.stringify({ content }) });
       input.value = '';
     };
@@ -293,10 +302,12 @@ async function open(id, type = 'offer') {
       if (image) window.open(image.src, '_blank', 'noopener,noreferrer');
     };
     await refreshMessages(room.chatRoomId, true);
+    if (opening !== openGeneration || activeRoom !== room.chatRoomId) return false;
     subscribe(room.chatRoomId);
     // 포커스는 모달이 열리기 전에 닫기 버튼으로 이동할 수 있으므로 다음 틱에 확인.
     setTimeout(() => { if (isChatVisible(room.chatRoomId)) Promise.all(activeConversationRooms.map(r => api(`/chats/${r.chatRoomId}/read`, {method:'PATCH'}).catch(console.warn))).then(() => loadRooms()); }, 0);
-  } catch (error) { report(error); }
+    return true;
+  } catch (error) { report(error); return false; }
 }
 
 const messagePreview = message => String(message.messageType).toUpperCase() === 'IMAGE'
@@ -312,24 +323,24 @@ async function showList() {
     const latest = await Promise.all(list.map(async room => {
       try {
         const messages = await api(`/chats/${room.chatRoomId}/messages`);
-        return Array.isArray(messages) && messages.length ? messages[messages.length - 1] : null;
+        return Array.isArray(messages) && messages.length ? messages.reduce((a,b) => chatStamp(b.createdAt) >= chatStamp(a.createdAt) ? b : a) : null;
       } catch (error) { console.warn('[채팅 미리보기]', room.chatRoomId, error); return null; }
     }));
     if (generation !== listGeneration) return false;
     // One contact row per person; keep each transaction room accessible below it.
     const groups = new Map();
     list.forEach((room, index) => {
-      const key = opponentId(room) != null ? `id:${opponentId(room)}` : `name:${room.opponentNickname}`;
+      const key = opponentId(room) != null ? `id:${opponentId(room)}` : `room:${room.chatRoomId}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push({ room, last: latest[index] });
     });
     target.innerHTML = groups.size
-      ? `<div class="need-chat-compact-list">${Array.from(groups.values()).map(entries => {
+      ? `<div class="need-chat-compact-list">${Array.from(groups.values()).sort((a,b) => Math.max(...b.map(e=>chatStamp(e.last?.createdAt))) - Math.max(...a.map(e=>chatStamp(e.last?.createdAt)))).map(entries => {
           const first = entries[0].room;
-          const mostRecent = entries.find(entry => entry.last) || entries[0];
+          const mostRecent = entries.reduce((a,b) => chatStamp(b.last?.createdAt) > chatStamp(a.last?.createdAt) ? b : a);
           const preview = mostRecent.last ? messagePreview(mostRecent.last) : '아직 대화가 없어요.';
           const unread = entries.reduce((sum, entry) => sum + (Number(entry.room.unreadCount) || 0), 0);
-          const time = mostRecent.last?.createdAt ? new Date(mostRecent.last.createdAt).toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit'}) : '';
+          const time = formatChatTime(mostRecent.last?.createdAt);
           return `<div class="need-chat-compact-row need-chat-contact"><button type="button" class="need-chat-main" data-chat-group="${escapeHTML(first.chatRoomId)}">${avatarMarkup(first, 'need-chat-person-avatar')}<span class="need-chat-person-body"><strong>${escapeHTML(first.opponentNickname || '이웃')}</strong><span class="need-chat-person-preview">${escapeHTML(preview)}</span></span><span class="need-chat-side">${time ? `<span class="need-chat-time">${escapeHTML(time)}</span>` : ''}${unread ? `<span class="need-chat-unread">${unread}</span>` : ''}</span></button></div>`;
         }).join('')}</div>`
       : '<div class="user-empty">아직 채팅방이 없어요. 제안을 수락하면 여기서 대화할 수 있어요.</div>';
