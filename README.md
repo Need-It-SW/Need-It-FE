@@ -69,6 +69,9 @@ WebSocket과 STOMP를 활용하여 서버와 클라이언트 간
 - 실시간 알림
 - 관리자 데이터 갱신
 
+## 👨‍💻 개발자
+
+![FE](https://img.shields.io/badge/FE-남궁강-2E7D32?style=for-the-badge)
 
 
 ## 🔗 Repository
@@ -76,6 +79,8 @@ WebSocket과 STOMP를 활용하여 서버와 클라이언트 간
 - Frontend: https://github.com/Need-It-SW/Need-It-FE
 
 ---
+
+
 
 <div align="center">
 
