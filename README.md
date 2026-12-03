@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./needit_main.jpeg" width="100%" alt="Need-It 서비스 메인 이미지" />
+</p>
+
 <div align="center">
 
 # 🌱 NEED IT
