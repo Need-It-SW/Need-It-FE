@@ -19,10 +19,13 @@
 .post-thumb {
     display: block;
     width: 100%;
-    height: auto;
+    height: 230px !important;
     max-height: none;
-    object-fit: unset;
-    border-radius: 9px;
+    aspect-ratio: 16 / 9;
+    object-fit: contain !important;
+    object-position: center;
+    background: #f5f5f5;
+    border-radius: 12px;
     margin: 2px 0 13px;
 }.detail-images {
     display: grid;
